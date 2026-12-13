@@ -1,36 +1,45 @@
 import { Client } from 'discord.js';
-import { getServers } from '../../services/trackerService';
-import { topVotesChannels } from '../../config.json';
-import { updateStatsChannel } from '../../services/messagingService';
+import { Server, getServers } from '../../services/trackerService';
+import { topVotesChannels, bedrockTopVotesChannels } from '../../config.json';
+import { getMedal, updateStatsChannel } from '../../services/messagingService';
 
-// Define your job object
+// Ranked by this month's votes
+async function updateTopVotesChannels(client: Client, servers: Server[], type: 'java' | 'bedrock', channelIds: string[]) {
+  if (channelIds.length === 0) return;
+
+  // On the 1st everyone is back to 0, so all-time votes break the ties.
+  const sortedServers = servers
+    .filter(server => server.type === type)
+    .sort((a, b) => b.month_votes - a.month_votes || b.votes - a.votes);
+
+  await Promise.all(
+    sortedServers
+      .slice(0, channelIds.length)
+      .map((server, index) =>
+        updateStatsChannel(client, channelIds[index], server, `${getMedal(index)}・${server.name}「${server.month_votes}🗳️」`)
+          .catch(err => console.error(`Failed to update channel ${channelIds[index]}:`, err))
+      )
+  );
+}
+
 const job: TrackerJob = {
-    cronTime: '0 */5 * * * *',
-    async execute(client: Client) {        
-        try {
-            // Fetch the servers
-            const servers = await getServers();
+  cronTime: '0 */5 * * * *',
+  async execute(client: Client) {
+    try {
+      const servers = await getServers();
 
-            if (servers == null) {
-                return console.error("[!] Fetching servers failed");
-            }
+      if (servers == null) {
+        return console.error("[!] Fetching servers failed");
+      }
 
-            // Sort the servers based on votes
-            const sortedServers = servers.slice().sort((a, b) => b.votes - a.votes);
-
-            // Update all channels concurrently
-            await Promise.all(
-                sortedServers
-                    .slice(0, Math.min(sortedServers.length, topVotesChannels.length))
-                    .map((server, index) => 
-                        updateStatsChannel(client, topVotesChannels[index], server, index)
-                            .catch(err => console.error(`Failed to update channel ${topVotesChannels[index]}:`, err))
-                    )
-            );
-        } catch (error) {
-            console.error('Error executing job:', error);
-        }
-    },
+      await Promise.all([
+        updateTopVotesChannels(client, servers, 'java', topVotesChannels),
+        updateTopVotesChannels(client, servers, 'bedrock', bedrockTopVotesChannels),
+      ]);
+    } catch (error) {
+      console.error('Error executing job:', error);
+    }
+  },
 };
 
 export default job;

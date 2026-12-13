@@ -51,6 +51,7 @@ export interface Server {
     latency: number | null;
     version: string | null;
     votes: number;
+    month_votes: number;
     players: {
         online: number;
         max: number;

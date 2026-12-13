@@ -353,11 +353,14 @@ export function getMedal(index: number): string {
     }
 }
 
-export async function updateStatsChannel(client: Client, channelId: string, server: Server, index: number): Promise<void> {
+export async function updateStatsChannel(client: Client, channelId: string, server: Server, name: string): Promise<void> {
     try {
         const channel = await client.channels.fetch(channelId) as TextChannel;
 
-        channel.setName(`${server.up_from > 0 ? getMedal(index) : '❌'}・${server.name}「${server.up_from > 0 ? server.players.online : '-'}👥」`)
+        // Discord allows only 2 renames per 10 minutes, so skip ones that change nothing.
+        if (channel.name !== name) {
+            channel.setName(name).catch(err => console.error(`Failed to rename channel ${channelId}:`, err));
+        }
 
         if (channel) {
             const message = getServerMessage(client, server);
